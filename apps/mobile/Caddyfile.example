@@ -1,0 +1,16 @@
+# Set INVENTORY_HOST to your staff hostname and MOBILE_DIST to the absolute built directory.
+{$INVENTORY_HOST} {
+    encode gzip
+    handle /api/* {
+        reverse_proxy 127.0.0.1:4000
+    }
+    handle {
+        root * {$MOBILE_DIST}
+        header {
+            X-Content-Type-Options nosniff
+            Referrer-Policy no-referrer
+            Content-Security-Policy "default-src 'self'; img-src 'self' blob: data:; frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
+        }
+        file_server
+    }
+}

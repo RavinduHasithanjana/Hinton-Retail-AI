@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  quality:
+    name: Lint, typecheck, build, test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: hinton_dev
+          POSTGRES_USER: hinton
+          POSTGRES_PASSWORD: hinton_dev_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hinton"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://hinton:hinton_dev_password@localhost:5432/hinton_dev
+      JWT_ACCESS_SECRET: ci-access-secret-0123456789abcdef0123456789abcdef
+      JWT_REFRESH_SECRET: ci-refresh-secret-fedcba9876543210fedcba9876543210
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared packages (backend + desktop consume their dist output)
+        run: pnpm --filter @hinton/shared-types --filter @hinton/validation --filter @hinton/shared-utils build
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck (TS workspaces)
+        run: pnpm typecheck
+
+      - name: Backend tests (unit + integration against the service PostgreSQL)
+        run: pnpm test
+
+      - name: Build all workspaces
+        run: pnpm build

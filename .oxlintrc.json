@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "env": {
+    "browser": true,
+    "node": true,
+    "es2024": true
+  },
+  "rules": {
+    "eqeqeq": "error",
+    "no-unused-vars": "warn",
+    "typescript/no-floating-promises": "error",
+    "typescript/no-explicit-any": "warn",
+    "typescript/no-misused-promises": "error"
+  },
+  "ignorePatterns": ["**/dist/**", "**/node_modules/**", "**/release/**"]
+}

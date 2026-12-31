@@ -1,0 +1,44 @@
+# Hinton Retail — local infrastructure
+# PostgreSQL 16 is the central source of truth; Redis is provisioned from
+# day one and consumed from Phase 2+ (BullMQ jobs, Socket.IO adapter).
+#
+# The backend works equally against a managed cloud PostgreSQL: set
+# DATABASE_URL in apps/backend/.env and skip this file entirely.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: hinton-postgres
+    environment:
+      POSTGRES_DB: hinton_dev
+      POSTGRES_USER: hinton
+      POSTGRES_PASSWORD: hinton_dev_password
+      # Tests create/drop their own scratch database on this server.
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+    ports:
+      - '5432:5432'
+    volumes:
+      - hinton-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U hinton -d hinton_dev']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: hinton-redis
+    command: ['redis-server', '--appendonly', 'yes']
+    ports:
+      - '6379:6379'
+    volumes:
+      - hinton-redisdata:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  hinton-pgdata:
+  hinton-redisdata:

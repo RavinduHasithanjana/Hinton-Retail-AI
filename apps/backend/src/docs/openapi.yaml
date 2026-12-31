@@ -1,0 +1,490 @@
+openapi: 3.1.0
+info:
+  title: Hinton Retail API
+  version: 1.0.0-phase1
+  description: |
+    Phase 1 foundation API: authentication, organizations, branches, users,
+    roles, permissions and audit logs. Envelope and error shapes are defined in
+    docs/api-contracts.md.
+
+    Phases 2–6 (products, inventory, sales, purchases, suppliers, customers,
+    financials, banking, cheques, expenses, reports, sync, quotations,
+    deliveries, promotions, CRM, notifications and Hinton AI) follow the same
+    envelope/error conventions and are fully specified in docs/api-contracts.md
+    (sections 2–6) with shared Zod schemas in packages/validation — they are
+    intentionally kept out of this YAML until the stable public-API freeze.
+servers:
+  - url: http://localhost:4000
+    description: Local development
+tags:
+  - name: Auth
+  - name: Organizations
+  - name: Branches
+  - name: Users
+  - name: Roles
+  - name: Audit
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ErrorEnvelope:
+      type: object
+      properties:
+        error:
+          type: object
+          required: [code, message, requestId]
+          properties:
+            code:
+              type: string
+              enum:
+                [VALIDATION_ERROR, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT,
+                 ACCOUNT_LOCKED, RATE_LIMITED, IDEMPOTENCY_REPLAY, INTERNAL]
+            message: { type: string }
+            requestId: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  path: { type: string }
+                  message: { type: string }
+    Pagination:
+      type: object
+      properties:
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+        totalPages: { type: integer }
+    LoginResponse:
+      type: object
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        expiresIn: { type: integer }
+        mustChangePassword: { type: boolean }
+        user:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            organizationId: { type: string, format: uuid }
+            email: { type: string }
+            fullName: { type: string }
+security:
+  - bearerAuth: []
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register an organization (bootstrap org + branch + owner)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [organizationName, slug, fullName, email, password]
+              properties:
+                organizationName: { type: string }
+                slug: { type: string }
+                fullName: { type: string }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 10 }
+                phone: { type: string }
+                branchName: { type: string }
+                branchCode: { type: string }
+                defaultCurrency: { type: string, default: LKR }
+                defaultTimezone: { type: string, default: Asia/Colombo }
+      responses:
+        '201':
+          description: Organization created; owner is logged in
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/LoginResponse' }
+        '409': { description: Slug or email taken }
+        '422': { description: Validation error }
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Password login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [organizationSlug, email, password]
+              properties:
+                organizationSlug: { type: string }
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200':
+          description: Tokens issued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/LoginResponse' }
+        '401': { description: Invalid credentials (generic) }
+        '423': { description: Account locked }
+        '429': { description: Rate limited }
+  /auth/pin/login:
+    post:
+      tags: [Auth]
+      summary: Cashier PIN login on a registered POS terminal
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [deviceKey, pin]
+              properties:
+                deviceKey: { type: string }
+                pin: { type: string, pattern: '^\d{4,6}$' }
+      responses:
+        '200':
+          description: Branch-bound POS session issued
+        '401': { description: Unknown device or invalid PIN }
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate refresh token, issue a new access token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        '200': { description: New token pair }
+        '401': { description: Invalid, expired or replayed token (session revoked) }
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Current user, organization, branch and effective permissions
+      responses:
+        '200': { description: Profile }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke the current session
+      responses:
+        '200': { description: Logged out }
+  /auth/logout-all:
+    post:
+      tags: [Auth]
+      summary: Revoke every session of the current user
+      responses:
+        '200': { description: All sessions revoked }
+  /auth/sessions:
+    get:
+      tags: [Auth]
+      summary: List own sessions
+      responses:
+        '200': { description: Session list }
+  /auth/sessions/{id}:
+    delete:
+      tags: [Auth]
+      summary: Revoke one own session
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Revoked }
+        '404': { description: Not found }
+  /auth/password/forgot:
+    post:
+      tags: [Auth]
+      summary: Request a password reset token
+      security: []
+      responses:
+        '200': { description: Request accepted (identical whether or not the account exists) }
+  /auth/password/reset:
+    post:
+      tags: [Auth]
+      summary: Consume a reset token and set a new password
+      security: []
+      responses:
+        '200': { description: Password reset; all sessions revoked }
+        '401': { description: Invalid or expired token }
+  /auth/password/change:
+    post:
+      tags: [Auth]
+      summary: Change own password (requires current password)
+      responses:
+        '200': { description: Password changed; other sessions revoked }
+  /organizations/me:
+    get:
+      tags: [Organizations]
+      summary: My organization
+      responses:
+        '200': { description: Organization }
+    patch:
+      tags: [Organizations]
+      summary: Update organization profile (organization.settings.manage)
+      responses:
+        '200': { description: Updated }
+        '403': { description: Missing permission }
+  /organizations/me/settings:
+    get:
+      tags: [Organizations]
+      summary: List per-organization settings
+      responses:
+        '200': { description: Settings list }
+    put:
+      tags: [Organizations]
+      summary: Upsert a setting by key
+      responses:
+        '200': { description: Setting stored }
+  /branches:
+    get:
+      tags: [Branches]
+      summary: List branches (branches.read)
+      parameters:
+        - { name: search, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Branch list }
+    post:
+      tags: [Branches]
+      summary: Create a branch (branches.manage)
+      responses:
+        '201': { description: Created }
+        '409': { description: Duplicate code }
+  /branches/{id}:
+    get:
+      tags: [Branches]
+      summary: Get a branch
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Branch }
+        '404': { description: Not found }
+    patch:
+      tags: [Branches]
+      summary: Update a branch
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Updated }
+  /branches/{id}/warehouses:
+    get:
+      tags: [Branches]
+      summary: List warehouses of a branch
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Warehouse list }
+    post:
+      tags: [Branches]
+      summary: Create a warehouse in a branch
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '201': { description: Created }
+  /users:
+    get:
+      tags: [Users]
+      summary: List users (users.read)
+      parameters:
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, default: 25 } }
+        - { name: search, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Paginated user list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { type: object } }
+                  meta:
+                    type: object
+                    properties:
+                      pagination: { $ref: '#/components/schemas/Pagination' }
+    post:
+      tags: [Users]
+      summary: Create a user (users.manage)
+      responses:
+        '201': { description: Created }
+        '409': { description: Email already exists in the organization }
+  /users/{id}:
+    get:
+      tags: [Users]
+      summary: Get a user with role grants
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: User }
+        '404': { description: Not found }
+    patch:
+      tags: [Users]
+      summary: Update a user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Updated }
+  /users/{id}/roles:
+    post:
+      tags: [Users]
+      summary: Grant a role (optionally branch-scoped)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Granted }
+  /users/{id}/roles/{roleId}:
+    delete:
+      tags: [Users]
+      summary: Revoke a role
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: roleId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Revoked }
+        '404': { description: Grant not found }
+  /users/{id}/deactivate:
+    post:
+      tags: [Users]
+      summary: Deactivate a user and revoke sessions
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Deactivated }
+  /users/{id}/unlock:
+    post:
+      tags: [Users]
+      summary: Clear lockout counters
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Unlocked }
+  /users/{id}/password:
+    patch:
+      tags: [Users]
+      summary: Set a user's password (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Password set; user sessions revoked }
+  /users/{id}/pin:
+    patch:
+      tags: [Users]
+      summary: Set/reset a cashier PIN
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: PIN set }
+  /roles:
+    get:
+      tags: [Roles]
+      summary: List roles visible to the organization
+      responses:
+        '200': { description: Role list }
+    post:
+      tags: [Roles]
+      summary: Create a custom role
+      responses:
+        '201': { description: Created }
+  /roles/{id}:
+    get:
+      tags: [Roles]
+      summary: Get a role with its permissions
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Role }
+  /roles/{id}/permissions:
+    patch:
+      tags: [Roles]
+      summary: Replace permissions of a non-system role
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Updated }
+        '403': { description: System roles are immutable }
+  /permissions:
+    get:
+      tags: [Roles]
+      summary: The permission catalog
+      responses:
+        '200': { description: Catalog }
+  /audit-logs:
+    get:
+      tags: [Audit]
+      summary: Query audit logs (audit.read)
+      parameters:
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: pageSize, in: query, schema: { type: integer } }
+        - { name: action, in: query, schema: { type: string } }
+        - { name: userId, in: query, schema: { type: string, format: uuid } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Paginated audit trail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { type: object } }
+                  meta:
+                    type: object
+                    properties:
+                      pagination: { $ref: '#/components/schemas/Pagination' }

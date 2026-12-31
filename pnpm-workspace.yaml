@@ -1,0 +1,18 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Security: force patched tinypool (GHSA-5gmw-xhrv-c9v3 / GHSA-85c8-ppgw-ccpr)
+# regardless of what vitest resolves. Dev chain only, but the test runner must
+# not run known-RCE worker-pool code.
+overrides:
+  tinypool: '>=2.1.2'
+
+# Native build scripts: only these run postinstall (everything else is denied).
+allowBuilds:
+  '@scarf/scarf': false # telemetry wrapper — no build needed
+  electron: true
+  esbuild: true
+  '@node-rs/argon2': true
+  '@tailwindcss/oxide': true
+  electron-winstaller: set this to true or false

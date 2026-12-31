@@ -1,0 +1,41 @@
+{
+  "name": "@hinton/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "build": "node scripts/smoke-build.js",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "db:migrate": "node src/database/migrate.js up",
+    "db:rollback": "node src/database/migrate.js down",
+    "db:seed": "node src/database/seeds/seed.js && node src/database/seeds/seed-catalog.js && node src/database/seeds/seed-finance.js"
+  },
+  "dependencies": {
+    "@hinton/shared-types": "workspace:*",
+    "@hinton/shared-utils": "workspace:*",
+    "@hinton/validation": "workspace:*",
+    "@node-rs/argon2": "^2.0.5",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^5.1.0",
+    "express-rate-limit": "^7.4.0",
+    "helmet": "^8.1.0",
+    "jose": "^5.9.6",
+    "pg": "^8.16.3",
+    "pino": "^9.7.0",
+    "pino-http": "^10.4.0",
+    "swagger-ui-express": "^5.0.1",
+    "yaml": "^2.8.1",
+    "zod": "^4.1.13"
+  },
+  "devDependencies": {
+    "supertest": "^7.1.4",
+    "vitest": "^3.2.4"
+  }
+}

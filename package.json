@@ -1,0 +1,29 @@
+{
+  "name": "hinton-retail",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Hinton Retail — AI-powered hardware POS and ERP for W L PERERA HARDWARE STORES (SaaS product by WSP)",
+  "packageManager": "pnpm@11.5.2",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev:backend": "pnpm --filter @hinton/backend dev",
+    "dev:desktop": "pnpm --filter @hinton/desktop dev",
+    "build": "pnpm -r --workspace-concurrency=1 build",
+    "test": "pnpm --filter @hinton/backend test",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "oxlint apps packages",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml,css}\"",
+    "audit:prod": "pnpm -r audit --prod",
+    "audit": "pnpm -r audit",
+    "db:migrate": "pnpm --filter @hinton/backend db:migrate",
+    "db:rollback": "pnpm --filter @hinton/backend db:rollback",
+    "db:seed": "pnpm --filter @hinton/backend db:seed",
+    "dev:mobile": "pnpm --filter @hinton/mobile dev"
+  },
+  "devDependencies": {
+    "oxlint": "^1.90.0",
+    "prettier": "^3.6.2"
+  }
+}
